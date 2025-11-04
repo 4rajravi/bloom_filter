@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Interactive Bloom Filter Visualizer</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f8f9fa;
+      color: #222;
+      text-align: center;
+      margin: 2rem;
+    }
+    h1 {
+      color: #007acc;
+    }
+    .bit-array {
+      display: grid;
+      grid-template-columns: repeat(20, 30px);
+      gap: 4px;
+      justify-content: center;
+      margin: 20px 0;
+    }
+    .bit {
+      width: 30px;
+      height: 30px;
+      border-radius: 4px;
+      border: 1px solid #ccc;
+      background-color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+    }
+    .bit.active {
+      background-color: #4caf50;
+      color: white;
+    }
+    .controls {
+      margin: 1rem 0;
+    }
+    input {
+      padding: 0.4rem;
+      width: 200px;
+    }
+    button {
+      padding: 0.4rem 1rem;
+      margin-left: 6px;
+      cursor: pointer;
+      background-color: #007acc;
+      color: white;
+      border: none;
+      border-radius: 4px;
+    }
+    button:hover {
+      background-color: #005fa3;
+    }
+    .output {
+      margin-top: 1rem;
+    }
+    .set-list {
+      margin: 0.5rem 0;
+      color: #555;
+    }
+  </style>
+</head>
+<body>
+  <h1>Bloom Filter Visualizer</h1>
+
+  <div class="bit-array" id="bitArray"></div>
+  <div id="indexes"></div>
+
+  <div class="controls">
+    <h3>Add Element</h3>
+    <input type="text" id="addInput" placeholder="Enter a string" />
+    <button onclick="addElement()">Add</button>
+  </div>
+
+  <div class="controls">
+    <h3>Check Membership</h3>
+    <input type="text" id="checkInput" placeholder="Enter a string" />
+    <button onclick="checkElement()">Check</button>
+  </div>
+
+  <div class="output">
+    <div id="hashOutput"></div>
+    <div id="checkOutput"></div>
+    <div class="set-list">Your set: <span id="setList">[]</span></div>
+    <div id="falsePositive"></div>
+  </div>
+
+  <script>
+    const m = 20; // size of bit array
+    const k = 2;  // number of hash functions
+    let bitArray = new Array(m).fill(0);
+    let elements = [];
+
+    const bitArrayDiv = document.getElementById('bitArray');
+    const setList = document.getElementById('setList');
+
+    function renderArray() {
+      bitArrayDiv.innerHTML = '';
+      bitArray.forEach((bit, i) => {
+        const div = document.createElement('div');
+        div.className = 'bit' + (bit ? ' active' : '');
+        div.textContent = i;
+        bitArrayDiv.appendChild(div);
+      });
+    }
+
+    // DJB2 hash
+    function djb2(str) {
+      let hash = 5381;
+      for (let i = 0; i < str.length; i++) {
+        hash = ((hash << 5) + hash) + str.charCodeAt(i);
+      }
+      return Math.abs(hash);
+    }
+
+    // SDBM hash
+    function sdbm(str) {
+      let hash = 0;
+      for (let i = 0; i < str.length; i++) {
+        hash = str.charCodeAt(i) + (hash << 6) + (hash << 16) - hash;
+      }
+      return Math.abs(hash);
+    }
+
+    function addElement() {
+      const input = document.getElementById('addInput').value.trim();
+      if (!input) return;
+      const djbIndex = djb2(input) % m;
+      const sdbmIndex = sdbm(input) % m;
+
+      bitArray[djbIndex] = 1;
+      bitArray[sdbmIndex] = 1;
+
+      elements.push(input);
+      setList.textContent = `[${elements.join(', ')}]`;
+
+      document.getElementById('hashOutput').innerHTML = `
+        <b>djb2:</b> ${djb2(input)} → index ${djbIndex}<br>
+        <b>sdbm:</b> ${sdbm(input)} → index ${sdbmIndex}
+      `;
+      renderArray();
+      document.getElementById('addInput').value = '';
+      updateFalsePositiveRate();
+    }
+
+    function checkElement() {
+      const input = document.getElementById('checkInput').value.trim();
+      if (!input) return;
+      const djbIndex = djb2(input) % m;
+      const sdbmIndex = sdbm(input) % m;
+      const result = bitArray[djbIndex] && bitArray[sdbmIndex];
+
+      document.getElementById('checkOutput').innerHTML = `
+        <b>djb2:</b> ${djb2(input)} → index ${djbIndex}<br>
+        <b>sdbm:</b> ${sdbm(input)} → index ${sdbmIndex}<br>
+        <b>Is the element in the set?</b> ${result ? 'Possibly (yes)' : 'Definitely not'}
+      `;
+    }
+
+    function updateFalsePositiveRate() {
+      const n = elements.length;
+      const p = Math.pow(1 - Math.exp(-k * n / m), k);
+      document.getElementById('falsePositive').innerHTML = `
+        <b>False positive probability:</b> ${(p * 100).toFixed(2)}%
+      `;
+    }
+
+    renderArray();
+  </script>
+</body>
+</html>
